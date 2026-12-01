@@ -14,7 +14,7 @@ import {
   InputOTPGroup,
   InputOTPSlot,
 } from "@/components/ui/input-otp";
-import EmberField from "@/components/EmberField";
+import { ArcaneBackdrop } from "@/components/fx/ArcaneBackdrop";
 import logo from "@/assets/logo.svg";
 import { ArrowRight, Loader2, Mail, Sparkles, UserX } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
@@ -105,19 +105,11 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
   };
 
   return (
-    <div className="grid-bg relative flex min-h-screen flex-col overflow-hidden">
-      <EmberField intensity={0.7} />
-      <div
-        aria-hidden
-        className="pointer-events-none fixed -top-32 left-1/2 z-0 size-[420px] -translate-x-1/2 rounded-full bg-amethyst/10 blur-[110px]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none fixed bottom-[-100px] right-[-120px] z-0 size-[340px] rounded-full bg-ember/10 blur-[110px]"
-      />
+    <div className="relative flex min-h-screen flex-col overflow-hidden">
+      <ArcaneBackdrop />
 
       <div className="relative z-10 flex flex-1 items-center justify-center px-4 py-10">
-        <Card className="panel panel-glow corner-frame min-w-[350px] pb-0 border shadow-md">
+        <Card className="panel panel-glow corner-frame w-full max-w-[420px] pb-0 border shadow-md sm:min-w-[350px]">
           {step === "signIn" ? (
             <>
               <CardHeader className="text-center">

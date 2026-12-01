@@ -42,25 +42,29 @@ export function StreakPanel({ save, onClaim }: StreakPanelProps) {
           return (
             <button
               key={reward.day}
+              aria-label={`${reward.label}, day ${reward.day}: ${claimed ? "claimed" : unlocked ? "claim reward" : "locked"}`}
               type="button"
               disabled={!unlocked || claimed}
               onClick={() => onClaim(reward.day)}
               className={cn(
-                "group relative flex flex-col items-center rounded-lg border px-2 py-3 text-center transition-all",
+                "group relative flex flex-col items-center overflow-hidden rounded-lg border px-2 py-3 text-center transition-[scale,border-color,box-shadow]",
                 claimed
-                  ? "border-amethyst/40 bg-amethyst/10"
+                  ? "border-frost/30 bg-frost/5"
                   : unlocked
-                    ? "border-amethyst/50 bg-amethyst/10 shadow-[0_0_16px_-6px] shadow-amethyst/50 hover:scale-[1.03]"
+                    ? "rune-card border-frost/50 bg-amethyst/15 hover:scale-[1.04] active:scale-95"
                     : "border-border/60 bg-background/40 opacity-60",
               )}
             >
               <span className="text-[10px] font-bold tracking-widest text-muted-foreground">
                 D{reward.day}
               </span>
+              {unlocked && !claimed && (
+                <span aria-hidden className="animate-glow-breathe pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,oklch(0.85_0.15_205/0.18),transparent_65%)]" />
+              )}
               {claimed ? (
-                <Sparkles className="mt-1.5 size-4 text-amethyst" />
+                <Sparkles className="mt-1.5 size-4 text-frost" />
               ) : unlocked ? (
-                <Gift className="mt-1.5 size-4 animate-pulse text-amethyst" />
+                <Gift className="animate-float-slow mt-1.5 size-4 text-frost-bright" />
               ) : (
                 <Lock className="mt-1.5 size-4 text-muted-foreground/60" />
               )}

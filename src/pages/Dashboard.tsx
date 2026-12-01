@@ -1,5 +1,12 @@
 import { motion } from "framer-motion";
 import { Flame, LogOut, RotateCcw, ScrollText, Swords, Trophy, Zap } from "lucide-react";
+import { ArcaneBackdrop } from "@/components/fx/ArcaneBackdrop";
+import { RuneCircle } from "@/components/fx/RuneCircle";
+import { SparkBurst } from "@/components/fx/SparkBurst";
+import { RewardReveal, type RewardPayload } from "@/components/RewardReveal";
+import { SkillTree } from "@/components/SkillTree";
+import { UnlockToast } from "@/components/UnlockToast";
+import { XpBar, type XpGain } from "@/components/XpBar";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useCountUp } from "@/hooks/use-count-up";
@@ -37,11 +44,13 @@ import {
   emptySave,
   levelFromTotalXp,
   loadSave,
+  newlyUnlocked,
   persistSave,
   rankForLevel,
   removeQuest,
   rollStreak,
   RANKS,
+  STREAK_REWARDS,
   type ClassId,
   type Difficulty,
   type GameSave,
@@ -108,6 +117,7 @@ function LevelUpCeremony({
       transition={{ type: "spring", stiffness: 260, damping: 18 }}
       className="relative"
     >
+      <RuneCircle className="pointer-events-none absolute -top-16 left-1/2 size-64 -translate-x-1/2 opacity-40" />
       {/* Radial burst rings */}
       {[0, 1].map((i) => (
         <motion.span
@@ -120,13 +130,16 @@ function LevelUpCeremony({
         />
       ))}
       <div className="relative">
-        <div className="animate-pulse-glow mx-auto flex size-16 items-center justify-center rounded-full border-2 border-amethyst/60 bg-amethyst/15">
-          <Zap className="size-8 text-amethyst" />
+        <div className="relative mx-auto flex size-16 items-center justify-center">
+          <div className="animate-pulse-glow flex size-16 items-center justify-center rounded-full border-2 border-frost/60 bg-amethyst/20">
+            <Zap className="size-8 text-frost-bright" />
+          </div>
+          <SparkBurst count={14} radius={70} />
         </div>
         <p className="font-display mt-4 text-xs font-bold tracking-[0.35em] text-frost-bright">
           [ SYSTEM MESSAGE ]
         </p>
-        <p className="font-display text-gradient-amethyst mt-2 text-3xl font-black text-shadow-amethyst">
+        <p className="font-epic text-gradient-arcane mt-2 text-3xl font-black text-shadow-cyan">
           LEVEL UP!
         </p>
         <p className="tnum mt-1 font-display text-5xl font-black text-amethyst-bright">
@@ -159,10 +172,37 @@ function LevelUpCeremony({
   );
 }
 
+const SECTIONS = [
+  { id: "status", label: "Status" },
+  { id: "quests", label: "Quests" },
+  { id: "skills", label: "Skills" },
+  { id: "rewards", label: "Rewards" },
+  { id: "achievements", label: "Codex" },
+  { id: "ranks", label: "Ranks" },
+] as const;
+
+/** Toast any achievements / skills that a save transition just unlocked. */
+function announceUnlocks(before: GameSave, after: GameSave) {
+  const { achievements, skills } = newlyUnlocked(before, after);
+  achievements.forEach((a) =>
+    toast.custom(() => (
+      <UnlockToast kind="Achievement" title={a.title} description={a.description} icon={a.icon} />
+    )),
+  );
+  skills.forEach((n) =>
+    toast.custom(() => (
+      <UnlockToast kind="Skill" title={n.name} description={n.description} icon={n.icon} />
+    )),
+  );
+}
+
 export default function Dashboard() {
-  const { user, signOut } = useAuth();
+  const { signOut } = useAuth();
   const [save, dispatch] = useReducer(saveReducer, undefined, loadSave);
   const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
+  const [xpGain, setXpGain] = useState<XpGain | null>(null);
+  const [reward, setReward] = useState<RewardPayload | null>(null);
+  const pendingLevelUp = useRef<LevelUpPayload | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
 
   // Always-current handle on the save so pure transforms never race the
@@ -202,6 +242,11 @@ export default function Dashboard() {
   const ClassIcon = meta?.icon;
   const animatedLevel = useCountUp(level.level, 650);
   const animatedXp = useCountUp(save.xp, 900);
+  const gainId = useRef(0);
+  const flashGain = useCallback((amount: number) => {
+    gainId.current += 1;
+    setXpGain({ id: gainId.current, amount });
+  }, []);
   const activity = useMemo(() => activityHeatmap(save, 35), [save]);
   const activityToday = activity[activity.length - 1];
 
@@ -225,8 +270,11 @@ export default function Dashboard() {
     (questId: string) => {
       const result = completeQuestToday(saveRef.current, questId);
       if (!result) return;
+      const before = saveRef.current;
       apply(() => result.save);
+      flashGain(result.xpGained);
       toast.success(`[SYSTEM] Quest cleared +${result.xpGained} XP`);
+      announceUnlocks(before, result.save);
       if (result.rankUp) {
         setLevelUp({
           newLevel: result.newLevel,
@@ -241,30 +289,53 @@ export default function Dashboard() {
         });
       }
     },
-    [apply],
+    [apply, flashGain],
   );
 
   const handleClaim = useCallback(
     (day: number) => {
       const result = claimStreakReward(saveRef.current, day);
       if (result.status === "granted") {
+        const before = saveRef.current;
         apply(() => result.save);
-        toast.success(`[SYSTEM] Streak reward +${result.xpGained} XP`);
-        if (result.levelsGained > 0) {
-          setLevelUp({
-            newLevel: result.newLevel,
-            prevLevel: result.newLevel - result.levelsGained,
-            rankUp: null,
-          });
-        }
+        flashGain(result.xpGained);
+        const def = STREAK_REWARDS.find((r) => r.day === day);
+        setReward({
+          id: day,
+          title: def?.label ?? "Streak Reward",
+          subtitle: `Day ${day} login streak milestone`,
+          xp: result.xpGained,
+        });
+        // Level-up (if any) plays after the reward reveal is dismissed.
+        const after = levelFromTotalXp(result.save.xp);
+        const prevRank = rankForLevel(after.level - result.levelsGained).name;
+        const nextRank = rankForLevel(after.level).name;
+        pendingLevelUp.current =
+          result.levelsGained > 0
+            ? {
+                newLevel: result.newLevel,
+                prevLevel: result.newLevel - result.levelsGained,
+                rankUp: prevRank !== nextRank ? nextRank : null,
+              }
+            : null;
+        announceUnlocks(before, result.save);
       } else if (result.status === "locked") {
         toast.error("[SYSTEM] Reward still locked");
       } else {
         toast.info("[SYSTEM] Reward already claimed");
       }
     },
-    [apply],
+    [apply, flashGain],
   );
+
+  const closeReward = useCallback(() => {
+    setReward(null);
+    if (pendingLevelUp.current) {
+      const next = pendingLevelUp.current;
+      pendingLevelUp.current = null;
+      setLevelUp(next);
+    }
+  }, []);
 
   const handleRemove = useCallback(
     (questId: string) => {
@@ -304,18 +375,25 @@ export default function Dashboard() {
 
   if (!save.profile) {
     return (
-      <main className="grid-bg min-h-screen px-4 py-10 sm:py-16">
-        <CharacterCreation onCreate={handleCreate} />
+      <main className="relative min-h-screen px-4 py-10 sm:py-16">
+        <ArcaneBackdrop variant="hero" />
+        <div className="relative z-10">
+          <CharacterCreation onCreate={handleCreate} />
+        </div>
       </main>
     );
   }
 
-  const xpPct = Math.round((level.xpIntoLevel / level.xpNeeded) * 100);
+  const scrollTo = (id: string) => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  };
 
   return (
-    <main className="grid-bg min-h-screen pb-16">
+    <main className="relative min-h-screen pb-16">
+      <ArcaneBackdrop />
       {/* ------------------------------------------------- Top bar */}
-      <header className="sticky top-0 z-30 border-b border-amethyst/15 bg-background/85 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-amethyst/15 bg-background/75 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-amethyst/30 bg-amethyst/10">
@@ -370,15 +448,31 @@ export default function Dashboard() {
             </Button>
           </div>
         </div>
+        <nav aria-label="Dashboard sections" className="mx-auto w-full max-w-3xl overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+          <ul className="flex gap-1.5">
+            {SECTIONS.map((sec) => (
+              <li key={sec.id}>
+                <button
+                  type="button"
+                  onClick={() => scrollTo(sec.id)}
+                  className="group relative whitespace-nowrap rounded-md border border-transparent px-3 py-1 text-[11px] font-semibold tracking-[0.15em] text-muted-foreground uppercase transition-colors hover:border-frost/30 hover:bg-frost/10 hover:text-frost-bright active:scale-95"
+                >
+                  {sec.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </header>
 
-      <div className="mx-auto w-full max-w-3xl space-y-4 px-4 pt-5">
+      <div className="relative z-10 mx-auto w-full max-w-3xl space-y-4 px-4 pt-5">
         {/* ------------------------------------------------- Status window */}
         <motion.section
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="panel panel-glow corner-frame rounded-xl p-4 sm:p-6"
+          id="status"
+          className="panel panel-glow corner-frame scroll-mt-28 rounded-xl p-4 sm:p-6"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -410,23 +504,13 @@ export default function Dashboard() {
           </div>
 
           <div className="mt-5">
-            <div className="mb-1.5 flex justify-between text-[11px] font-semibold">
-              <span className="tracking-[0.2em] text-muted-foreground">EXPERIENCE</span>
-              <span className="text-amethyst">
-                {level.xpIntoLevel.toLocaleString()} / {level.xpNeeded.toLocaleString()} XP
-              </span>
-            </div>
-            <div className="relative h-3 overflow-hidden rounded-full bg-background/80 ring-1 ring-amethyst/25">
-              <div
-                className="xp-bar-fill relative h-full overflow-hidden rounded-full transition-[width] duration-700 ease-out"
-                style={{ width: `${xpPct}%` }}
-              >
-                <span className="shimmer absolute inset-0 block" />
-              </div>
-            </div>
-            <p className="tnum mt-1 text-right text-[10px] text-muted-foreground">
-              {xpPct}% to Level {level.level + 1} · {animatedXp.toLocaleString()} total XP
-            </p>
+            <XpBar
+              level={level.level}
+              xpIntoLevel={level.xpIntoLevel}
+              xpNeeded={level.xpNeeded}
+              totalXp={animatedXp}
+              gain={xpGain}
+            />
           </div>
 
           <div className="mt-4 grid grid-cols-3 gap-2 text-center">
@@ -501,21 +585,27 @@ export default function Dashboard() {
         </motion.section>
 
         {/* ------------------------------------------------- Panels */}
-        <QuestBoard
-          save={save}
-          onAddQuest={handleAddQuest}
-          onComplete={handleComplete}
-          onRemove={handleRemove}
-        />
+        <div id="quests" className="scroll-mt-28">
+          <QuestBoard
+            save={save}
+            onAddQuest={handleAddQuest}
+            onComplete={handleComplete}
+            onRemove={handleRemove}
+          />
+        </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <SkillTree save={save} />
+
+        <div id="rewards" className="grid scroll-mt-28 gap-4 lg:grid-cols-2">
           <StreakPanel save={save} onClaim={handleClaim} />
           <LeaderboardPanel save={save} />
         </div>
 
-        <AchievementsPanel save={save} />
+        <div id="achievements" className="scroll-mt-28">
+          <AchievementsPanel save={save} />
+        </div>
 
-        <section className="panel rounded-xl p-4 sm:p-6">
+        <section id="ranks" className="panel scroll-mt-28 rounded-xl p-4 sm:p-6">
           <div className="flex items-center gap-2.5">
             <div className="flex size-8 items-center justify-center rounded-md border border-frost/30 bg-frost/10">
               <ScrollText className="size-4 text-frost" />
@@ -567,6 +657,8 @@ export default function Dashboard() {
           {rank.name} · Streak {save.streak}d
         </p>
       </div>
+
+      <RewardReveal reward={reward} onClose={closeReward} />
 
       {/* ------------------------------------------------- Level-up dialog */}
       <Dialog open={levelUp !== null} onOpenChange={(open) => !open && setLevelUp(null)}>
