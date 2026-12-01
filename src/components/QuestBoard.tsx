@@ -1,15 +1,15 @@
-import { Flame, Minus, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Check, Flame, Minus, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { SparkBurst } from "@/components/fx/SparkBurst";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  addQuest,
   dateKey,
   DIFFICULTIES,
   DIFFICULTY_META,
   DIFFICULTY_XP,
   questsClearedToday,
-  removeQuest,
   type Difficulty,
   type GameSave,
 } from "@/lib/game";
@@ -31,6 +31,19 @@ export function QuestBoard({
   const [title, setTitle] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty>("easy");
   const [adding, setAdding] = useState(false);
+  const [justCleared, setJustCleared] = useState<string | null>(null);
+  const reduce = useReducedMotion();
+
+  useEffect(() => {
+    if (!justCleared) return;
+    const id = window.setTimeout(() => setJustCleared(null), 1400);
+    return () => window.clearTimeout(id);
+  }, [justCleared]);
+
+  const complete = (questId: string) => {
+    setJustCleared(questId);
+    onComplete(questId);
+  };
 
   const today = dateKey();
   const clearedToday = questsClearedToday(save);
@@ -77,7 +90,16 @@ export function QuestBoard({
         </Button>
       </div>
 
+      <AnimatePresence initial={false}>
       {adding && (
+        <motion.div
+          key="add-form"
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          className="overflow-hidden"
+        >
         <div className="mt-4 rounded-lg border border-amethyst/20 bg-background/50 p-3">
           <Input
             value={title}
@@ -119,42 +141,75 @@ export function QuestBoard({
             </Button>
           </div>
         </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
-      <div className="mt-4 space-y-2">
+      <motion.ul layout={!reduce} className="mt-4 space-y-2">
         {activeQuests.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground">
+          <li className="rounded-lg border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground">
             No quests yet. Forge your first daily trial — the System is
             watching.
-          </p>
+          </li>
         ) : (
-          activeQuests.map((quest) => {
+          <AnimatePresence initial={false}>
+          {activeQuests.map((quest) => {
             const done = quest.lastCompletedDate === today;
             const meta = DIFFICULTY_META[quest.difficulty];
+            const celebrating = justCleared === quest.id && done;
             return (
-              <div
+              <motion.li
                 key={quest.id}
+                layout={reduce ? false : "position"}
+                initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 40, transition: { duration: 0.2 } }}
+                transition={{ type: "spring", stiffness: 380, damping: 32 }}
                 className={cn(
-                  "group flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-all",
+                  "rune-card group relative flex items-center gap-3 overflow-hidden rounded-lg border px-3 py-2.5",
                   done
                     ? "border-amethyst/25 bg-amethyst/5"
                     : "border-border/70 bg-background/40",
                 )}
               >
-                <button
-                  type="button"
-                  aria-label={done ? "Completed today" : "Complete quest"}
-                  disabled={done}
-                  onClick={() => onComplete(quest.id)}
-                  className={cn(
-                    "flex size-6 shrink-0 items-center justify-center rounded-md border transition-all",
-                    done
-                      ? "border-amethyst bg-amethyst text-background"
-                      : "border-amethyst/40 bg-transparent hover:bg-amethyst/20",
-                  )}
-                >
-                  {done && <span className="text-xs font-black">✓</span>}
-                </button>
+                {celebrating && (
+                  <motion.span
+                    aria-hidden
+                    initial={{ x: "-100%", opacity: 0.9 }}
+                    animate={{ x: "100%", opacity: 0 }}
+                    transition={{ duration: 0.9, ease: "easeOut" }}
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-frost/25 to-transparent"
+                  />
+                )}
+                <span className="relative flex shrink-0">
+                  <motion.button
+                    type="button"
+                    aria-label={done ? "Completed today" : "Complete quest"}
+                    disabled={done}
+                    onClick={() => complete(quest.id)}
+                    whileTap={done ? undefined : { scale: 0.85 }}
+                    className={cn(
+                      "flex size-7 items-center justify-center rounded-md border transition-colors sm:size-6",
+                      done
+                        ? "border-frost/70 bg-gradient-to-br from-amethyst to-frost text-background"
+                        : "border-amethyst/40 bg-transparent hover:border-frost/60 hover:bg-frost/15",
+                    )}
+                  >
+                    <AnimatePresence>
+                      {done && (
+                        <motion.span
+                          key="check"
+                          initial={celebrating ? { scale: 0, rotate: -45 } : false}
+                          animate={{ scale: 1, rotate: 0 }}
+                          transition={{ type: "spring", stiffness: 500, damping: 15 }}
+                        >
+                          <Check className="size-4" strokeWidth={3} />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </motion.button>
+                  {celebrating && <SparkBurst count={10} radius={34} />}
+                </span>
                 <div className="min-w-0 flex-1">
                   <p
                     className={cn(
@@ -180,22 +235,34 @@ export function QuestBoard({
                     )}
                   </div>
                 </div>
-                <span className="shrink-0 text-xs font-bold text-amethyst">
+                <span className="relative shrink-0 text-xs font-bold text-frost-bright">
                   +{DIFFICULTY_XP[quest.difficulty]} XP
+                  {celebrating && (
+                    <motion.span
+                      aria-hidden
+                      initial={{ opacity: 1, y: 0, scale: 1 }}
+                      animate={{ opacity: 0, y: -26, scale: 1.4 }}
+                      transition={{ duration: 1, ease: "easeOut" }}
+                      className="text-shadow-cyan absolute inset-0 font-black text-frost-bright"
+                    >
+                      +{DIFFICULTY_XP[quest.difficulty]} XP
+                    </motion.span>
+                  )}
                 </span>
                 <button
                   type="button"
                   aria-label="Delete quest"
                   onClick={() => onRemove(quest.id)}
-                  className="shrink-0 text-muted-foreground/50 transition-colors hover:text-ember"
+                  className="shrink-0 p-1 text-muted-foreground/50 transition-colors hover:text-ember"
                 >
                   <Trash2 className="size-3.5" />
                 </button>
-              </div>
+              </motion.li>
             );
-          })
+          })}
+          </AnimatePresence>
         )}
-      </div>
+      </motion.ul>
     </section>
   );
 }

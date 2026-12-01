@@ -4,6 +4,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
+import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import React, { StrictMode, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
@@ -18,9 +19,12 @@ const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 // Themed loading fallback for route transitions
 function RouteLoading() {
   return (
-    <div className="grid-bg flex min-h-screen flex-col items-center justify-center gap-3">
-      <div className="animate-pulse-glow flex size-12 items-center justify-center rounded-lg border border-amethyst/40 bg-amethyst/10">
-        <span className="font-display text-lg font-black text-amethyst">A</span>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3">
+      <div className="relative flex size-14 items-center justify-center">
+        <span className="animate-spin-slow absolute inset-0 rounded-full border border-dashed border-frost/40" />
+        <div className="animate-pulse-glow flex size-10 items-center justify-center rounded-lg border border-amethyst/40 bg-amethyst/10">
+          <span className="font-epic text-lg font-black text-frost-bright">A</span>
+        </div>
       </div>
       <p className="font-display text-xs tracking-[0.3em] text-muted-foreground">
         CONNECTING TO THE SYSTEM…
@@ -89,6 +93,23 @@ const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
 
 
 
+/** Fades each route in as the player moves between screens. */
+function RouteTransition({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const reduceMotion = useReducedMotion();
+  return (
+    <motion.div
+      key={location.pathname}
+      // Opacity only: transforms/filters here would break fixed-position children.
+      initial={reduceMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 function RouteSyncer() {
   const location = useLocation();
   useEffect(() => {
@@ -122,7 +143,9 @@ createRoot(document.getElementById("root")!).render(
       <ConvexAuthProvider client={convex}>
         <BrowserRouter>
           <RouteSyncer />
+          <MotionConfig reducedMotion="user">
           <Suspense fallback={<RouteLoading />}>
+            <RouteTransition>
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route
@@ -139,7 +162,9 @@ createRoot(document.getElementById("root")!).render(
               />
               <Route path="*" element={<NotFound />} />
             </Routes>
+            </RouteTransition>
           </Suspense>
+          </MotionConfig>
         </BrowserRouter>
         <Toaster />
       </ConvexAuthProvider>

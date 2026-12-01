@@ -14,8 +14,12 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import EmberField from "@/components/EmberField";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
+import { useEffect, useRef, useState } from "react";
+import { ArcaneBackdrop } from "@/components/fx/ArcaneBackdrop";
+import { RuneCircle } from "@/components/fx/RuneCircle";
+import { prefersReducedMotion } from "@/lib/motion";
 import { useAuth } from "@/hooks/use-auth";
 import { useCountUp } from "@/hooks/use-count-up";
 import { levelFromTotalXp, MOCK_HUNTERS } from "@/lib/game";
@@ -162,8 +166,44 @@ function SystemNotice() {
   );
 }
 
+const HERO_WORD = "ASCEND";
+
+/** Cinematic GSAP intro for the hero; elements are visible by default so
+ *  reduced-motion users and no-JS renders see the final state. */
+function useHeroIntro(scope: React.RefObject<HTMLElement | null>) {
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      const q = gsap.utils.selector(scope);
+      const strokes = scope.current ? Array.from(scope.current.querySelectorAll<SVGGeometryElement>("[data-rune-stroke]")) : [];
+      strokes.forEach((p) => {
+        const len = p.getTotalLength?.() ?? 1200;
+        gsap.set(p, { strokeDasharray: len, strokeDashoffset: len });
+      });
+      gsap
+        .timeline({ defaults: { ease: "power3.out" } })
+        .from(q("[data-hero-nav]"), { autoAlpha: 0, y: -14, duration: 0.6 })
+        .to(strokes, { strokeDashoffset: 0, duration: 1.6, ease: "power2.inOut", stagger: 0.06 }, 0.1)
+        .from(q("[data-rune-glyph]"), { autoAlpha: 0, duration: 0.3, stagger: 0.015 }, 0.5)
+        .from(q("[data-hero-badge]"), { autoAlpha: 0, scale: 0.85, duration: 0.5 }, 0.35)
+        .from(
+          q("[data-hero-letter]"),
+          { autoAlpha: 0, y: 40, rotationX: -80, filter: "blur(8px)", duration: 0.8, stagger: 0.07, ease: "back.out(1.7)" },
+          0.5,
+        )
+        .from(q("[data-hero-flare]"), { scaleX: 0, autoAlpha: 0, duration: 0.9, ease: "expo.out" }, "-=0.3")
+        .from(q("[data-hero-sub]"), { autoAlpha: 0, y: 18, duration: 0.6, stagger: 0.12 }, "-=0.6")
+        .from(q("[data-hero-window]"), { autoAlpha: 0, y: 40, rotationX: 18, duration: 0.9 }, "-=0.35")
+        .then(() => gsap.set(q("[data-hero-letter]"), { clearProps: "filter" }));
+    },
+    { scope },
+  );
+}
+
 export default function Landing() {
   const { isAuthenticated, isLoading } = useAuth();
+  const heroRef = useRef<HTMLDivElement | null>(null);
+  useHeroIntro(heroRef);
   const dashboardHref = "/dashboard";
   const primaryLabel = isLoading
     ? "…"
@@ -172,31 +212,12 @@ export default function Landing() {
       : "AWAKEN YOUR CLASS";
 
   return (
-    <div className="grid-bg relative min-h-screen overflow-x-clip">
-      {/* Ember particles + ambient glow orbs */}
-      <EmberField />
-      <div
-        aria-hidden
-        className="pointer-events-none fixed -top-32 left-1/2 z-0 size-[480px] -translate-x-1/2 rounded-full bg-amethyst/10 blur-[120px]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none fixed right-[-140px] top-1/3 z-0 size-[380px] rounded-full bg-ember/10 blur-[120px]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none fixed left-[-140px] bottom-[-80px] z-0 size-[380px] rounded-full bg-frost/10 blur-[120px]"
-      />
-      <div aria-hidden className="vignette pointer-events-none fixed inset-0 z-[2]" />
+    <div ref={heroRef} className="relative min-h-screen overflow-x-clip">
+      <ArcaneBackdrop variant="hero" />
 
       <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col px-4 sm:px-6">
         {/* ------------------------------------------------- Nav */}
-        <motion.header
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="flex items-center justify-between py-5"
-        >
+        <header data-hero-nav className="flex items-center justify-between py-5">
           <a href="/" className="flex items-center gap-2.5">
             <div className="corner-frame panel flex size-9 items-center justify-center rounded-md">
               <Sparkles className="size-4.5 text-amethyst" />
@@ -207,73 +228,76 @@ export default function Landing() {
           </a>
           <a
             href={dashboardHref}
-            className="rounded-md border border-amethyst/30 bg-amethyst/10 px-4 py-1.5 text-sm font-semibold text-amethyst transition-all hover:bg-amethyst/20 hover:shadow-[0_0_18px_-4px] hover:shadow-amethyst/40"
+            className="rounded-md border border-frost/30 bg-frost/10 px-4 py-1.5 text-sm font-semibold text-frost-bright transition-all hover:bg-frost/20 hover:shadow-[0_0_18px_-4px] hover:shadow-frost/50 active:scale-95"
           >
             {isAuthenticated ? "Dashboard" : "Sign in"}
           </a>
-        </motion.header>
+        </header>
 
         {/* ------------------------------------------------- Hero */}
-        <section className="flex flex-col items-center pt-10 pb-20 text-center sm:pt-16">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6 }}
-          >
+        <section className="relative flex flex-col items-center pt-10 pb-20 text-center sm:pt-16">
+          <RuneCircle className="absolute top-0 left-1/2 -z-10 aspect-square w-[min(115vw,640px)] -translate-x-1/2 -translate-y-[12%] opacity-35 sm:-translate-y-[18%]" />
+
+          <div data-hero-badge>
             <SystemBadge icon={Sparkles} label="The System has awakened you" />
-          </motion.div>
+          </div>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="font-display mt-6 text-4xl leading-tight font-extrabold text-shadow-amethyst sm:text-6xl"
-          >
-            <span className="text-gradient-amethyst">ASCEND</span>
-            <br />
-            <span className="text-foreground">OR REMAIN ORDINARY</span>
-          </motion.h1>
+          <h1 className="font-display mt-6 text-4xl leading-tight font-extrabold sm:text-6xl">
+            <span aria-label={HERO_WORD} className="font-epic text-shadow-cyan relative inline-block text-5xl tracking-[0.08em] [perspective:600px] sm:text-8xl">
+              {HERO_WORD.split("").map((ch, i) => (
+                <span
+                  key={i}
+                  aria-hidden
+                  data-hero-letter
+                  className="text-gradient-arcane inline-block"
+                >
+                  {ch}
+                </span>
+              ))}
+            </span>
+            <span
+              aria-hidden
+              data-hero-flare
+              className="mx-auto mt-1 block h-px w-3/4 bg-gradient-to-r from-transparent via-frost to-transparent shadow-[0_0_12px_1px] shadow-frost/70"
+            />
+            <span data-hero-sub className="mt-3 block text-2xl tracking-[0.12em] text-foreground sm:text-4xl">
+              OR REMAIN ORDINARY
+            </span>
+          </h1>
 
-          <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2 }}
+          <p
+            data-hero-sub
             className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg"
           >
             A hunter-system progression app for the disciplined. Complete daily
             quests, bank XP, hold your streak, and climb from{" "}
             <span className="font-semibold text-foreground">Novice</span> to{" "}
-            <span className="font-semibold text-amethyst">Legend</span>.
-          </motion.p>
+            <span className="font-semibold text-frost-bright">Legend</span>.
+          </p>
 
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3 }}
+          <div
+            data-hero-sub
             className="mt-8 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row"
           >
             <a
               href={dashboardHref}
-              className="animate-pulse-glow group inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-amethyst/90 via-amethyst-bright to-amethyst/90 px-7 text-sm font-bold tracking-wide text-background transition-transform hover:scale-[1.02] sm:w-auto"
+              className="animate-pulse-glow group relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-md bg-gradient-to-r from-amethyst via-amethyst-bright to-frost px-8 text-sm font-bold tracking-[0.12em] text-background transition-[scale] hover:scale-[1.03] active:scale-[0.98] sm:w-auto"
             >
-              {primaryLabel}
-              <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+              <span aria-hidden className="shimmer absolute inset-0" />
+              <span className="relative">{primaryLabel}</span>
+              <ArrowRight className="relative size-4 transition-transform group-hover:translate-x-1" />
             </a>
             <a
               href="#features"
-              className="inline-flex h-11 w-full items-center justify-center rounded-md border border-border bg-card/60 px-7 text-sm font-semibold text-foreground backdrop-blur transition-colors hover:bg-accent sm:w-auto"
+              className="inline-flex h-12 w-full items-center justify-center rounded-md border border-frost/25 bg-card/50 px-7 text-sm font-semibold tracking-wide text-foreground backdrop-blur transition-colors hover:border-frost/50 hover:bg-frost/10 sm:w-auto"
             >
               View the System
             </a>
-          </motion.div>
+          </div>
 
           {/* System window mock — now with a ticking pulse */}
-          <motion.div
-            initial={{ opacity: 0, y: 32 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.45 }}
-            className="animate-float-slow panel panel-glow corner-frame mt-14 w-full max-w-md rounded-lg p-5 text-left"
-          >
+          <div data-hero-window className="mt-14 w-full max-w-md [perspective:900px]">
+          <div className="animate-float-slow panel panel-glow corner-frame rounded-lg p-5 text-left">
             <div className="mb-4 flex items-center justify-between">
               <span className="font-display text-xs font-bold tracking-[0.3em] text-amethyst">
                 STATUS WINDOW
@@ -315,7 +339,8 @@ export default function Landing() {
               ))}
             </div>
             <SystemNotice />
-          </motion.div>
+          </div>
+          </div>
         </section>
 
         {/* ------------------------------------------------- Ticker marquee */}
@@ -370,9 +395,9 @@ export default function Landing() {
                 key={c.name}
                 {...fadeUp}
                 transition={{ duration: 0.45, delay: i * 0.06 }}
-                className="panel corner-frame group rounded-lg p-4 transition-transform hover:-translate-y-1"
+                className="panel corner-frame rune-card group rounded-lg p-4"
               >
-                <c.icon className={`size-7 ${c.chip} transition-transform group-hover:scale-110`} />
+                <c.icon className={`size-7 ${c.chip} transition-transform duration-300 group-hover:scale-110 group-hover:drop-shadow-[0_0_8px_currentColor]`} />
                 <p className="font-display mt-3 text-sm font-bold tracking-wide sm:text-base">
                   {c.name}
                 </p>
@@ -398,7 +423,7 @@ export default function Landing() {
                 key={f.title}
                 {...fadeUp}
                 transition={{ duration: 0.45, delay: i * 0.06 }}
-                className="panel rounded-lg p-5 transition-transform hover:-translate-y-0.5"
+                className="panel rune-card rounded-lg p-5"
               >
                 <div className="flex items-center gap-3">
                   <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-amethyst/25 bg-amethyst/10">
@@ -514,7 +539,7 @@ export default function Landing() {
             </p>
             <a
               href={dashboardHref}
-              className="group mt-7 inline-flex h-11 items-center justify-center gap-2 rounded-md bg-gradient-to-r from-amethyst/90 via-amethyst-bright to-amethyst/90 px-8 text-sm font-bold tracking-wide text-background transition-transform hover:scale-[1.02]"
+              className="group mt-7 inline-flex h-11 items-center justify-center gap-2 rounded-md bg-gradient-to-r from-amethyst via-amethyst-bright to-frost px-8 text-sm font-bold tracking-wide text-background transition-[scale] hover:scale-[1.03] active:scale-[0.98]"
             >
               BEGIN THE ASCENSION
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />

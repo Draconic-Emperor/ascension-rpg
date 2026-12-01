@@ -1,11 +1,19 @@
 import {
   Bot,
+  Brain,
   Crosshair,
+  Dumbbell,
+  Eye,
   Flame,
+  Gem,
+  HeartPulse,
+  Infinity as InfinityIcon,
+  Shield,
   MoonStar,
   Mountain,
   Sparkles,
   Swords,
+  Target,
   Trophy,
   Wand2,
   Zap,
@@ -583,6 +591,92 @@ export function achievementState(save: GameSave): AchievementState[] {
       pct: Math.min(100, Math.round((value / def.goal) * 100)),
     };
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Skill tree (passive skills, unlocked by real progress)              */
+/* ------------------------------------------------------------------ */
+
+export type SkillBranch = "core" | "strength" | "endurance" | "arcane";
+
+export interface SkillNodeDef {
+  id: string;
+  name: string;
+  description: string;
+  branch: SkillBranch;
+  /** 0 = root, 1..4 = distance from the root along the branch */
+  tier: number;
+  parent: string | null;
+  icon: LucideIcon;
+  requirement: string;
+  goal: number;
+  value: (save: GameSave) => number;
+}
+
+const questsCleared = (s: GameSave) => s.totalQuestCompletions;
+const bestStreak = (s: GameSave) => s.bestStreak;
+const currentLevel = (s: GameSave) => levelFromTotalXp(s.xp).level;
+
+export const SKILL_BRANCH_META: Record<
+  Exclude<SkillBranch, "core">,
+  { label: string; stat: string; textClass: string }
+> = {
+  strength: { label: "Strength", stat: "Quests cleared", textClass: "text-ember-bright" },
+  arcane: { label: "Arcane", stat: "Level", textClass: "text-amethyst-bright" },
+  endurance: { label: "Endurance", stat: "Best streak", textClass: "text-frost-bright" },
+};
+
+export const SKILL_NODES: SkillNodeDef[] = [
+  { id: "core", name: "Awakened Soul", description: "The System recognises you. Every path begins here.", branch: "core", tier: 0, parent: null, icon: Sparkles, requirement: "Create your hunter", goal: 1, value: (s) => (s.profile ? 1 : 0) },
+
+  { id: "str-1", name: "Initiate's Grit", description: "Your first trial, conquered.", branch: "strength", tier: 1, parent: "core", icon: Swords, requirement: "Clear 1 quest", goal: 1, value: questsCleared },
+  { id: "str-2", name: "Quest Hardened", description: "Discipline is becoming habit.", branch: "strength", tier: 2, parent: "str-1", icon: Dumbbell, requirement: "Clear 10 quests", goal: 10, value: questsCleared },
+  { id: "str-3", name: "Raid Breaker", description: "Gates crumble at your approach.", branch: "strength", tier: 3, parent: "str-2", icon: Target, requirement: "Clear 50 quests", goal: 50, value: questsCleared },
+  { id: "str-4", name: "Centurion", description: "A hundred victories carved into your record.", branch: "strength", tier: 4, parent: "str-3", icon: Shield, requirement: "Clear 100 quests", goal: 100, value: questsCleared },
+
+  { id: "arc-1", name: "Mana Spark", description: "Mana stirs in your veins.", branch: "arcane", tier: 1, parent: "core", icon: Zap, requirement: "Reach Level 3", goal: 3, value: currentLevel },
+  { id: "arc-2", name: "Arcane Sight", description: "You see the threads of the System.", branch: "arcane", tier: 2, parent: "arc-1", icon: Eye, requirement: "Reach Level 10", goal: 10, value: currentLevel },
+  { id: "arc-3", name: "Spellweaver", description: "Raw mana bends to your will.", branch: "arcane", tier: 3, parent: "arc-2", icon: Brain, requirement: "Reach Level 20", goal: 20, value: currentLevel },
+  { id: "arc-4", name: "Ascendant Mind", description: "Few minds reach this altitude.", branch: "arcane", tier: 4, parent: "arc-3", icon: Gem, requirement: "Reach Level 40", goal: 40, value: currentLevel },
+
+  { id: "end-1", name: "Steady Pulse", description: "Three dawns without faltering.", branch: "endurance", tier: 1, parent: "core", icon: HeartPulse, requirement: "Best streak of 3 days", goal: 3, value: bestStreak },
+  { id: "end-2", name: "Unbroken", description: "A full week of resolve.", branch: "endurance", tier: 2, parent: "end-1", icon: Flame, requirement: "Best streak of 7 days", goal: 7, value: bestStreak },
+  { id: "end-3", name: "Tempered Spirit", description: "Fourteen days. The fire is yours now.", branch: "endurance", tier: 3, parent: "end-2", icon: Mountain, requirement: "Best streak of 14 days", goal: 14, value: bestStreak },
+  { id: "end-4", name: "Eternal Flame", description: "A month unbroken. Legends are made of this.", branch: "endurance", tier: 4, parent: "end-3", icon: InfinityIcon, requirement: "Best streak of 30 days", goal: 30, value: bestStreak },
+];
+
+export interface SkillNodeState {
+  def: SkillNodeDef;
+  unlocked: boolean;
+  value: number;
+  pct: number;
+}
+
+export function skillTreeState(save: GameSave): SkillNodeState[] {
+  return SKILL_NODES.map((def) => {
+    const raw = def.value(save);
+    return {
+      def,
+      unlocked: raw >= def.goal,
+      value: Math.min(raw, def.goal),
+      pct: Math.min(100, Math.round((Math.min(raw, def.goal) / def.goal) * 100)),
+    };
+  });
+}
+
+/** Achievements and skills that `after` has unlocked but `before` had not. */
+export function newlyUnlocked(
+  before: GameSave,
+  after: GameSave,
+): { achievements: AchievementDef[]; skills: SkillNodeDef[] } {
+  return {
+    achievements: ACHIEVEMENTS.filter(
+      (a) => a.value(before) < a.goal && a.value(after) >= a.goal,
+    ),
+    skills: SKILL_NODES.filter(
+      (n) => n.value(before) < n.goal && n.value(after) >= n.goal,
+    ),
+  };
 }
 
 /* ------------------------------------------------------------------ */

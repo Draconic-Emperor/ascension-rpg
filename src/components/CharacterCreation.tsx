@@ -1,6 +1,7 @@
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Check, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { AwakeningSequence } from "@/components/AwakeningSequence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CLASSES, type ClassId } from "@/lib/game";
@@ -14,9 +15,22 @@ export function CharacterCreation({ onCreate }: CharacterCreationProps) {
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<ClassId | null>(null);
 
+  const [awakening, setAwakening] = useState(false);
+
   const canCreate = selected !== null && name.trim().length >= 2;
+  const begin = () => {
+    if (canCreate) setAwakening(true);
+  };
 
   return (
+    <>
+    <AnimatePresence>
+      {awakening && selected && (
+        <motion.div key="awakening" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <AwakeningSequence name={name} classId={selected} onComplete={() => onCreate(name, selected)} />
+        </motion.div>
+      )}
+    </AnimatePresence>
     <motion.div
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
@@ -29,7 +43,7 @@ export function CharacterCreation({ onCreate }: CharacterCreationProps) {
             <Sparkles className="size-3.5" />
             Character Creation
           </span>
-          <h1 className="font-display mt-4 text-2xl font-bold text-shadow-amethyst sm:text-3xl">
+          <h1 className="font-epic text-gradient-arcane mt-4 text-2xl font-bold sm:text-3xl">
             [ THE SYSTEM ASKS ]
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -50,7 +64,7 @@ export function CharacterCreation({ onCreate }: CharacterCreationProps) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && canCreate) onCreate(name, selected);
+              if (e.key === "Enter") begin();
             }}
             autoFocus
             placeholder="e.g. Jin-Woo"
@@ -71,8 +85,9 @@ export function CharacterCreation({ onCreate }: CharacterCreationProps) {
                   key={c.id}
                   type="button"
                   onClick={() => setSelected(c.id)}
+                  aria-pressed={active}
                   className={cn(
-                    "group relative rounded-lg border bg-background/50 p-3 text-left transition-all duration-200 hover:-translate-y-0.5",
+                    "rune-card group relative rounded-lg border bg-background/50 p-3 text-left transition-[scale] active:scale-[0.97]",
                     active
                       ? c.frameClass
                       : "border-border/70 hover:border-amethyst/30 hover:bg-accent/40",
@@ -119,12 +134,13 @@ export function CharacterCreation({ onCreate }: CharacterCreationProps) {
         <Button
           type="button"
           disabled={!canCreate}
-          onClick={() => selected && onCreate(name, selected)}
+          onClick={begin}
           className="mt-6 h-11 w-full bg-gradient-to-r from-amethyst/90 via-amethyst-bright to-amethyst/90 text-sm font-bold tracking-wide text-background hover:opacity-95"
         >
           AWAKEN — BEGIN THE ASCENT
         </Button>
       </div>
     </motion.div>
+    </>
   );
 }

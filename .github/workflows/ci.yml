@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CONVEX_AGENT_MODE: anonymous
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # src/convex/_generated is gitignored; generate it against a throwaway local
+      # anonymous Convex backend so no deployment secrets are needed.
+      - name: Generate Convex types
+        run: |
+          npx convex dev --once --typecheck disable || true
+          npx convex env set VLY_CONVEX_AUTH_ISSUER https://ci.invalid
+          npx convex codegen
+
+      - name: Type check
+        run: npx tsc -b
+
+      - name: Build
+        run: npx vite build
+
+      # Pre-existing lint errors exist on main; report without failing until they are fixed.
+      - name: Lint
+        continue-on-error: true
+        run: npx eslint .
