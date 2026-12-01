@@ -114,12 +114,14 @@ export function RewardReveal({
 }) {
   return (
     <Dialog open={reward !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="panel panel-glow corner-frame max-w-xs overflow-hidden rounded-xl border-frost/30 text-center sm:max-w-sm">
+      <DialogContent className="panel panel-glow corner-frame max-w-xs rounded-xl border-frost/30 text-center sm:max-w-sm">
         <DialogTitle className="sr-only">Reward unlocked</DialogTitle>
         <DialogDescription className="sr-only">
           {reward ? `${reward.title}: +${reward.xp} XP` : ""}
         </DialogDescription>
-        {reward && <RevealBody key={reward.id} reward={reward} onClose={onClose} />}
+        <div className="-m-6 overflow-hidden rounded-[inherit] p-6">
+          {reward && <RevealBody key={reward.id} reward={reward} onClose={onClose} />}
+        </div>
       </DialogContent>
     </Dialog>
   );

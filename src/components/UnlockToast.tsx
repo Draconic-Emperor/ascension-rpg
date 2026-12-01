@@ -12,7 +12,7 @@ interface UnlockToastProps {
 /** Custom sonner toast body for achievement / skill unlocks. */
 export function UnlockToast({ kind, title, description, icon: Icon }: UnlockToastProps) {
   return (
-    <div className="panel panel-glow corner-frame flex w-[min(356px,calc(100vw-2rem))] items-center gap-3 overflow-hidden rounded-lg p-3">
+    <div className="panel panel-glow corner-frame flex w-[min(356px,calc(100vw-2rem))] items-center gap-3 rounded-lg p-3">
       <div className="relative flex size-11 shrink-0 items-center justify-center">
         <motion.div
           initial={{ scale: 0, rotate: -90 }}
