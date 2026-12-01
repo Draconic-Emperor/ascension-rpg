@@ -4,7 +4,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
-import { motion, MotionConfig } from "framer-motion";
+import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import React, { StrictMode, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
@@ -96,11 +96,12 @@ const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
 /** Fades each route in as the player moves between screens. */
 function RouteTransition({ children }: { children: React.ReactNode }) {
   const location = useLocation();
+  const reduceMotion = useReducedMotion();
   return (
     <motion.div
       key={location.pathname}
       // Opacity only: transforms/filters here would break fixed-position children.
-      initial={{ opacity: 0 }}
+      initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
     >

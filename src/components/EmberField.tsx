@@ -95,7 +95,7 @@ export default function EmberField({ intensity = 1, className }: EmberFieldProps
     <canvas
       ref={canvasRef}
       aria-hidden
-      className={`pointer-events-none fixed inset-0 z-[1] ${className ?? ""}`}
+      className={`pointer-events-none fixed inset-0 z-[1] size-full ${className ?? ""}`}
     />
   );
 }

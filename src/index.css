@@ -205,8 +205,11 @@
     0 18px 40px -18px oklch(0 0 0 / 85%);
 }
 
-.corner-frame {
-  position: relative;
+/* Layered so positioning utilities (e.g. a dialog's `fixed`) still win. */
+@layer components {
+  .corner-frame {
+    position: relative;
+  }
 }
 .corner-frame::before,
 .corner-frame::after {
